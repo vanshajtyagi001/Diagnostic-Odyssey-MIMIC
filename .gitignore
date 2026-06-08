@@ -1,0 +1,16 @@
+# Clinical Data (Privacy First!)
+citi data/
+mimic-iv-note-deidentified-free-text-clinical-notes-2/
+*.gz
+*.csv
+
+# Python Environment
+.venv/
+__pycache__/
+
+# Mac System Files
+.DS_Store
+# Missing Data & Secrets
+final_project_data/
+*.xlsx
+.env

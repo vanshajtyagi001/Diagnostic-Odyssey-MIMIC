@@ -1,0 +1,9 @@
+**Primary Diagnosis**: Ascites due to Portal Hypertension (secondary to HCV Cirrhosis)
+**Evidence**: 
+- The patient has a history of HCV cirrhosis, which is a common cause of portal hypertension and subsequent ascites.
+- The patient presented with worsening abdominal distension and pain, which are typical symptoms of ascites.
+- The ultrasound findings of a nodular liver appearance compatible with cirrhosis, signs of portal hypertension, including a small amount of ascites and splenomegaly, support this diagnosis.
+- The patient's response to diuretic therapy (furosemide and spironolactone) with improvement in abdominal distension also supports the diagnosis of ascites due to portal hypertension.
+**Confidence**: High
+
+The confidence in this diagnosis is high due to the combination of clinical presentation (abdominal distension and pain), laboratory findings (elevated liver enzymes, low platelet count suggesting portal hypertension), imaging studies (ultrasound showing cirrhosis and ascites), and the patient's response to treatment (diuretics). The patient's history of HCV cirrhosis and the absence of other clear causes of ascites (such as heart failure) further support this diagnosis.
