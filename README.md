@@ -38,23 +38,27 @@ Roughly 80% of clinical data is locked in unstructured free-text discharge summa
 
 ```mermaid
 flowchart LR
-    A["Clinical Note Input<br/>(Text / .txt / .csv)"] --> B["Primary Condition Extraction<br/>(GROQ_MODEL, T=0.1)"]
-    A --> C["Local Graph Write<br/>(Patient → Note → Entity)"]
-    B --> D["Local Memory Retrieval<br/>Neo4j Cypher (LIMIT 3)"]
-    B --> E["Global Literature Retrieval<br/>PubMed Entrez API (retmax=3)"]
-    D --> F["Hybrid Context Fusion"]
-    E --> F
-    A --> F
-    F --> G["Diagnostic Report Synthesis<br/>(GROQ_MODEL, T=0.2)"]
-    G --> H["6-Metric Live Audit<br/>(FC, AR, CR, LD, BLEU, FRE)"]
-    G --> I["Interactive Dashboard<br/>(Report, PDF Export, Chat, Vis.js Graph)"]
-
-    subgraph Offline["Offline MIMIC-IV Ingestion Pipeline (A100 GPU)"]
-        M["MIMIC-IV Discharge + Radiology<br/>(2.65M Raw Notes)"] --> N["Regex De-masking & Cleaning"]
-        N --> O["GPU NER Batching<br/>(d4data/biomedical-ner-all, score > 0.85)"]
-        O --> P["Neo4j Bulk Import<br/>(IN TRANSACTIONS OF 10,000)"]
-        P --> Q["384-d Vectorization<br/>(all-MiniLM-L6-v2)"]
+    subgraph Offline[Offline MIMIC-IV Ingestion Pipeline]
+        M["MIMIC-IV Discharge and Radiology (2.65M Notes)"] --> N["Regex De-masking and Cleaning"]
+        N --> O["GPU NER Batching (biomedical-ner-all, score above 0.85)"]
+        O --> P["Neo4j Bulk Import (10,000 rows per tx)"]
+        P --> Q["384-d Vectorization (all-MiniLM-L6-v2)"]
     end
+
+    subgraph Online[Online Dual-Context Graph-RAG Pipeline]
+        A["Clinical Note Input (Text / .txt / .csv)"] --> B["Condition Extraction (GROQ_MODEL, T=0.1)"]
+        A --> C["Local Graph Write (Patient to Note to Entity)"]
+        B --> D["Local Memory: Neo4j Cypher (LIMIT 3)"]
+        B --> E["Global Literature: PubMed Entrez (retmax=3)"]
+        D --> F["Hybrid Context Fusion"]
+        E --> F
+        A --> F
+        F --> G["Diagnostic Report (GROQ_MODEL, T=0.2)"]
+        G --> H["6-Metric Live Audit (FC, AR, CR, LD, BLEU, FRE)"]
+        G --> I["Web UI (Report, PDF, Chat, Vis.js Graph)"]
+    end
+
+    Q -.-> D
 ```
 
 ---
