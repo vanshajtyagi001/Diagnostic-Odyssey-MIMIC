@@ -62,6 +62,7 @@
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Option 1: Manual Clinical Entry</label>
                     <textarea id="textInput" rows="8" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 focus:outline-none transition-all text-slate-700 text-sm" placeholder="Paste patient history..."></textarea>
                     <input id="apiKeyInput" type="password" autocomplete="off" class="mt-4 w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 focus:outline-none text-slate-700 text-sm" placeholder="API access key (kept for this browser session)">
+                    <p id="statusMsg" role="alert" class="hidden mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm break-words"></p>
                     <button onclick="submitText()" class="mt-4 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-lg flex justify-center">Execute AI Analysis</button>
                 </div>
                 <div class="flex flex-col">
@@ -179,6 +180,13 @@
             return detail || `HTTP ${response.status}`;
         }
 
+        // On-page messages: some embedded browsers suppress alert() without telling the user.
+        function showMessage(text) {
+            const box = document.getElementById("statusMsg");
+            box.textContent = text;
+            box.classList.toggle("hidden", !text);
+        }
+
         function resetToInput() {
             document.getElementById('processingUI').classList.add('hidden');
             document.getElementById('inputZone').classList.remove('hidden');
@@ -253,9 +261,10 @@
         dropzone.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); if(e.dataTransfer.files.length) readFileAndSubmit(e.dataTransfer.files[0]); });
         function handleFileSelect(event) { if (event.target.files.length) readFileAndSubmit(event.target.files[0]); }
         function readFileAndSubmit(file) { const reader = new FileReader(); reader.onload = (e) => sendDataToBackend(e.target.result); reader.readAsText(file); }
-        function submitText() { const text = document.getElementById('textInput').value.trim(); if (!text) return alert("Clinical text area is empty!"); sendDataToBackend(text); }
+        function submitText() { const text = document.getElementById('textInput').value.trim(); if (!text) return showMessage("Clinical text area is empty!"); sendDataToBackend(text); }
 
         async function sendDataToBackend(patientText) {
+            showMessage("");
             document.getElementById('inputZone').classList.add('hidden');
             document.getElementById('resultsSection').classList.add('hidden');
             document.getElementById('processingUI').classList.remove('hidden');
@@ -277,7 +286,7 @@
                     try { data = await fallback.json(); } catch (_) { data = { detail: `HTTP ${fallback.status}` }; }
                     if (!fallback.ok) {
                         resetToInput();
-                        alert("Backend Error: " + handleAuthOrRateError(fallback, data.detail));
+                        showMessage("Backend Error: " + handleAuthOrRateError(fallback, data.detail));
                         return;
                     }
                     renderAnalysisResult(data);
@@ -288,7 +297,7 @@
                     let data = {};
                     try { data = await response.json(); } catch (_) { data = { detail: `HTTP ${response.status}` }; }
                     resetToInput();
-                    alert("Backend Error: " + handleAuthOrRateError(response, data.detail));
+                    showMessage("Backend Error: " + handleAuthOrRateError(response, data.detail));
                     return;
                 }
 
@@ -342,7 +351,7 @@
                             renderAnalysisResult(payload);
                         } else if (eventName === "error") {
                             resetToInput();
-                            alert("Backend Error: " + (payload.detail || "Streaming error"));
+                            showMessage("Backend Error: " + (payload.detail || "Streaming error"));
                             return;
                         }
                     }
@@ -350,12 +359,12 @@
 
                 if (!completed) {
                     resetToInput();
-                    alert("Stream ended unexpectedly before completing analysis.");
+                    showMessage("Stream ended unexpectedly before completing analysis.");
                 }
             } catch (err) {
                 resetToInput();
                 console.error(err);
-                alert("Could not complete the request: " + err.message);
+                showMessage("Could not complete the request: " + err.message);
             }
         }
 
