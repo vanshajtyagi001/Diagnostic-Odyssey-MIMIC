@@ -61,6 +61,7 @@
                 <div>
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Option 1: Manual Clinical Entry</label>
                     <textarea id="textInput" rows="8" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 focus:outline-none transition-all text-slate-700 text-sm" placeholder="Paste patient history..."></textarea>
+                    <input id="apiKeyInput" type="password" autocomplete="off" class="mt-4 w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 focus:outline-none text-slate-700 text-sm" placeholder="API access key (kept for this browser session)">
                     <button onclick="submitText()" class="mt-4 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-lg flex justify-center">Execute AI Analysis</button>
                 </div>
                 <div class="flex flex-col">
@@ -159,6 +160,8 @@
 
         function getJsonHeaders() {
             const headers = { "Content-Type": "application/json" };
+            const typed = document.getElementById("apiKeyInput").value.trim();
+            if (typed) sessionStorage.setItem("odyssey_api_key", typed);
             const apiKey = sessionStorage.getItem("odyssey_api_key");
             if (apiKey) headers["X-API-Key"] = apiKey;
             return headers;
@@ -166,12 +169,8 @@
 
         function handleAuthOrRateError(response, detail) {
             if (response.status === 401) {
-                const entered = prompt("This API requires an X-API-Key. Enter it for this browser session:");
-                if (entered) {
-                    sessionStorage.setItem("odyssey_api_key", entered.trim());
-                    return "API key saved for this session. Please submit again.";
-                }
-                return "Unauthorized: valid X-API-Key required.";
+                sessionStorage.removeItem("odyssey_api_key");
+                return "Enter a valid key in the 'API access key' box, then submit again.";
             }
             if (response.status === 429) {
                 const retryAfter = response.headers.get("Retry-After") || "60";
@@ -355,7 +354,8 @@
                 }
             } catch (err) {
                 resetToInput();
-                alert("Connection failed. Check if uvicorn is running.");
+                console.error(err);
+                alert("Could not complete the request: " + err.message);
             }
         }
 
