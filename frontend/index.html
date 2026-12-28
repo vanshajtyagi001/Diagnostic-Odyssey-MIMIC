@@ -80,6 +80,7 @@
             <div class="loader"></div>
             <div class="text-center">
                 <h2 class="font-extrabold text-slate-800 text-xl">Processing Clinical Intelligence...</h2>
+                <p id="processingStage" class="text-sm text-slate-500 mt-2">Initializing analysis pipeline...</p>
             </div>
         </div>
 
@@ -100,6 +101,9 @@
                         <div id="aiReport" class="prose max-w-none text-slate-700"></div>
                     </div>
                 </div>
+
+                <!-- Subtle Runtime Telemetry Bar -->
+                <div id="telemetryBar" class="hidden glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"></div>
 
                 <!-- Buttons -->
                 <div class="flex flex-wrap gap-4">
@@ -148,8 +152,100 @@
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script>
+        const API_BASE_URL = window.API_BASE_URL || "http://127.0.0.1:8000";
         let currentMemoryContext = "";
+
+        function getJsonHeaders() {
+            const headers = { "Content-Type": "application/json" };
+            const apiKey = sessionStorage.getItem("odyssey_api_key");
+            if (apiKey) headers["X-API-Key"] = apiKey;
+            return headers;
+        }
+
+        function handleAuthOrRateError(response, detail) {
+            if (response.status === 401) {
+                const entered = prompt("This API requires an X-API-Key. Enter it for this browser session:");
+                if (entered) {
+                    sessionStorage.setItem("odyssey_api_key", entered.trim());
+                    return "API key saved for this session. Please submit again.";
+                }
+                return "Unauthorized: valid X-API-Key required.";
+            }
+            if (response.status === 429) {
+                const retryAfter = response.headers.get("Retry-After") || "60";
+                return `Rate limit reached. Please retry in ${retryAfter}s.`;
+            }
+            return detail || `HTTP ${response.status}`;
+        }
+
+        function resetToInput() {
+            document.getElementById('processingUI').classList.add('hidden');
+            document.getElementById('inputZone').classList.remove('hidden');
+        }
+
+        function renderTelemetry(telemetry) {
+            const bar = document.getElementById('telemetryBar');
+            if (!telemetry || !telemetry.latency_ms) {
+                bar.classList.add('hidden');
+                return;
+            }
+            const totalSec = (telemetry.latency_ms.total / 1000).toFixed(2);
+            const ttftHtml = telemetry.ttft_ms != null
+                ? `<span class="text-indigo-700 font-semibold">TTFT ${(telemetry.ttft_ms / 1000).toFixed(2)}s</span><span class="text-slate-400">|</span>`
+                : '';
+            const neoBadge = telemetry.cache_hits && telemetry.cache_hits.neo4j
+                ? '<span class="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-semibold border border-emerald-200">Neo4j HIT</span>'
+                : '<span class="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-semibold">Neo4j MISS</span>';
+            const pubBadge = telemetry.cache_hits && telemetry.cache_hits.pubmed
+                ? '<span class="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-semibold border border-emerald-200">PubMed HIT</span>'
+                : '<span class="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-semibold">PubMed MISS</span>';
+            const warnHtml = (telemetry.warnings && telemetry.warnings.length)
+                ? `<span class="text-amber-700 font-semibold">⚠ ${telemetry.warnings.length} degraded source(s)</span>`
+                : '';
+
+            bar.innerHTML = `
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-bold text-slate-700">⏱ ${totalSec}s</span>
+                    <span class="text-slate-400">|</span>
+                    ${ttftHtml}
+                    ${neoBadge}
+                    ${pubBadge}
+                    ${warnHtml}
+                </div>
+                <span class="font-mono text-[10px] text-slate-400">req:${telemetry.request_id || ''}</span>
+            `;
+            bar.classList.remove('hidden');
+        }
+
+        function renderAnalysisResult(data) {
+            document.getElementById('detectedDisease').innerText = "Entity Detected: " + data.disease_detected;
+            document.getElementById('aiReport').innerHTML = marked.parse(data.ai_report);
+            currentMemoryContext = data.raw_context + "\n\nAI Diagnostic Output: " + data.ai_report;
+
+            const m = data.metrics;
+            const metricConfigs = [
+                { label: "Consistency", val: m.factual_consistency, color: "blue" },
+                { label: "Relevancy", val: m.relevancy, color: "indigo" },
+                { label: "Context Link", val: m.context_relevance, color: "purple" },
+                { label: "Vocabulary", val: m.lexical_diversity, color: "pink" },
+                { label: "BLEU Score", val: m.bleu_score, color: "amber" },
+                { label: "Reading Ease", val: m.flesch_reading_ease, color: "emerald", extra: "/ 100" }
+            ];
+
+            document.getElementById('metricsCards').innerHTML = metricConfigs.map(config => `
+                <div class="glass-card p-4 border-l-4 border-${config.color}-500 group hover:shadow-md transition-all">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">${config.label}</p>
+                    <h3 class="text-xl font-black text-slate-800">${config.val} ${config.extra || ''}</h3>
+                </div>
+            `).join('');
+
+            renderTelemetry(data.telemetry);
+            document.getElementById('processingUI').classList.add('hidden');
+            document.getElementById('resultsSection').classList.remove('hidden');
+            loadGraph();
+        }
 
         // File/Text Handlers
         const dropzone = document.getElementById('dropzone');
@@ -162,43 +258,105 @@
 
         async function sendDataToBackend(patientText) {
             document.getElementById('inputZone').classList.add('hidden');
+            document.getElementById('resultsSection').classList.add('hidden');
             document.getElementById('processingUI').classList.remove('hidden');
+            const stageEl = document.getElementById('processingStage');
+            stageEl.innerText = "Extracting primary condition...";
 
             try {
-                const response = await fetch("http://127.0.0.1:8000/analyze-patient", {
-                    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ patient_text: patientText })
+                const response = await fetch(`${API_BASE_URL}/analyze-patient/stream`, {
+                    method: "POST",
+                    headers: getJsonHeaders(),
+                    body: JSON.stringify({ patient_text: patientText })
                 });
-                const data = await response.json();
 
-                if (response.ok) {
-                    document.getElementById('detectedDisease').innerText = "Entity Detected: " + data.disease_detected;
-                    document.getElementById('aiReport').innerHTML = marked.parse(data.ai_report);
-                    currentMemoryContext = data.raw_context + "\n\nAI Diagnostic Output: " + data.ai_report;
+                if (response.status === 404 || response.status === 405 || !response.body) {
+                    const fallback = await fetch(`${API_BASE_URL}/analyze-patient`, {
+                        method: "POST", headers: getJsonHeaders(), body: JSON.stringify({ patient_text: patientText })
+                    });
+                    let data = {};
+                    try { data = await fallback.json(); } catch (_) { data = { detail: `HTTP ${fallback.status}` }; }
+                    if (!fallback.ok) {
+                        resetToInput();
+                        alert("Backend Error: " + handleAuthOrRateError(fallback, data.detail));
+                        return;
+                    }
+                    renderAnalysisResult(data);
+                    return;
+                }
 
-                    const m = data.metrics;
-                    const metricConfigs = [
-                        { label: "Consistency", val: m.factual_consistency, color: "blue" },
-                        { label: "Relevancy", val: m.relevancy, color: "indigo" },
-                        { label: "Context Link", val: m.context_relevance, color: "purple" },
-                        { label: "Vocabulary", val: m.lexical_diversity, color: "pink" },
-                        { label: "BLEU Score", val: m.bleu_score, color: "amber" },
-                        { label: "Reading Ease", val: m.flesch_reading_ease, color: "emerald", extra: "/ 100" }
-                    ];
+                if (!response.ok) {
+                    let data = {};
+                    try { data = await response.json(); } catch (_) { data = { detail: `HTTP ${response.status}` }; }
+                    resetToInput();
+                    alert("Backend Error: " + handleAuthOrRateError(response, data.detail));
+                    return;
+                }
 
-                    document.getElementById('metricsCards').innerHTML = metricConfigs.map(config => `
-                        <div class="glass-card p-4 border-l-4 border-${config.color}-500 group hover:shadow-md transition-all">
-                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">${config.label}</p>
-                            <h3 class="text-xl font-black text-slate-800">${config.val} ${config.extra || ''}</h3>
-                        </div>
-                    `).join('');
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = "";
+                let streamedMarkdown = "";
+                let revealedResults = false;
+                let completed = false;
 
-                    document.getElementById('processingUI').classList.add('hidden');
-                    document.getElementById('resultsSection').classList.remove('hidden');
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
 
-                    // Automatically load graph after analysis!
-                    loadGraph();
-                } else alert("Backend Error: " + data.detail);
-            } catch (err) { alert("Connection failed. Check if uvicorn is running."); }
+                    const blocks = buffer.split("\n\n");
+                    buffer = blocks.pop() || "";
+
+                    for (const block of blocks) {
+                        let eventName = "message";
+                        let dataStr = "";
+                        for (const line of block.split("\n")) {
+                            if (line.startsWith("event:")) eventName = line.slice(6).trim();
+                            else if (line.startsWith("data:")) dataStr += line.slice(5).trim();
+                        }
+                        if (!dataStr) continue;
+
+                        const payload = JSON.parse(dataStr);
+                        if (eventName === "stage") {
+                            if (payload.stage === "extracting") stageEl.innerText = "Extracting primary condition...";
+                            else if (payload.stage === "retrieving") stageEl.innerText = "Querying Neo4j graph + live PubMed in parallel...";
+                            else if (payload.stage === "synthesizing") stageEl.innerText = "Streaming clinical report...";
+                        } else if (eventName === "disease") {
+                            document.getElementById('detectedDisease').innerText = "Entity Detected: " + payload.disease_detected;
+                            stageEl.innerText = `Detected '${payload.disease_detected}'. Retrieving context...`;
+                        } else if (eventName === "retrieval") {
+                            const nTag = payload.cache_hits && payload.cache_hits.neo4j ? "HIT" : "MISS";
+                            const pTag = payload.cache_hits && payload.cache_hits.pubmed ? "HIT" : "MISS";
+                            stageEl.innerText = `Context ready (Neo4j ${nTag}, PubMed ${pTag}). Synthesizing...`;
+                        } else if (eventName === "token") {
+                            if (!revealedResults) {
+                                document.getElementById('processingUI').classList.add('hidden');
+                                document.getElementById('resultsSection').classList.remove('hidden');
+                                document.getElementById('metricsCards').innerHTML = '<div class="glass-card p-4 text-xs text-slate-500">Computing 6-metric audit after stream finishes...</div>';
+                                revealedResults = true;
+                            }
+                            streamedMarkdown += payload.delta;
+                            document.getElementById('aiReport').innerHTML = marked.parse(streamedMarkdown);
+                        } else if (eventName === "complete") {
+                            completed = true;
+                            renderAnalysisResult(payload);
+                        } else if (eventName === "error") {
+                            resetToInput();
+                            alert("Backend Error: " + (payload.detail || "Streaming error"));
+                            return;
+                        }
+                    }
+                }
+
+                if (!completed) {
+                    resetToInput();
+                    alert("Stream ended unexpectedly before completing analysis.");
+                }
+            } catch (err) {
+                resetToInput();
+                alert("Connection failed. Check if uvicorn is running.");
+            }
         }
 
         async function sendChatMessage() {
@@ -206,15 +364,22 @@
             const msg = input.value.trim();
             if (!msg) return;
             const chatHistory = document.getElementById('chatHistory');
-            chatHistory.innerHTML += `<div class="chat-bubble chat-user">${msg}</div>`;
+            const userBubble = document.createElement('div');
+            userBubble.className = 'chat-bubble chat-user';
+            userBubble.textContent = msg;
+            chatHistory.appendChild(userBubble);
             input.value = ""; chatHistory.scrollTop = chatHistory.scrollHeight;
 
             try {
-                const response = await fetch("http://127.0.0.1:8000/chat", {
-                    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentMemoryContext, question: msg })
+                const response = await fetch(`${API_BASE_URL}/chat`, {
+                    method: "POST", headers: getJsonHeaders(), body: JSON.stringify({ context: currentMemoryContext, question: msg })
                 });
                 const data = await response.json();
-                chatHistory.innerHTML += `<div class="chat-bubble chat-ai">${marked.parse(data.reply)}</div>`;
+                if (!response.ok) {
+                    chatHistory.innerHTML += `<div class="chat-bubble chat-ai text-red-500">${handleAuthOrRateError(response, data.detail)}</div>`;
+                } else {
+                    chatHistory.innerHTML += `<div class="chat-bubble chat-ai">${marked.parse(data.reply)}</div>`;
+                }
                 chatHistory.scrollTop = chatHistory.scrollHeight;
             } catch (e) { chatHistory.innerHTML += `<div class="chat-bubble chat-ai text-red-500">Failed to get AI response.</div>`; }
         }
@@ -235,7 +400,7 @@
         // --- NEW FEATURE: GRAPH VISUALIZATION SCRIPT ---
         async function loadGraph() {
             try {
-                const response = await fetch("http://127.0.0.1:8000/graph-data");
+                const response = await fetch(`${API_BASE_URL}/graph-data`);
                 const data = await response.json();
                 
                 const container = document.getElementById('networkGraph');
