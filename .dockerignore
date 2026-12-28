@@ -1,0 +1,28 @@
+# Keep Docker build context tiny and secret-free
+.git
+.github
+.venv
+.env
+.env.*
+!.env.example
+__pycache__
+*.pyc
+.DS_Store
+.pytest_cache
+
+# Exclude large datasets, notebooks, and benchmark dumps
+citi data
+mimic-iv-note-deidentified-free-text-clinical-notes-2
+final_project_data
+comparison_results
+viva_results
+backend/test_patients
+backend/tkde_*
+*.csv
+*.gz
+*.xlsx
+*.ipynb
+*.html
+!frontend/index.html
+*.secrets.env
+demo_graph
