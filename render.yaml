@@ -22,7 +22,7 @@ services:
       - key: ALLOWED_ORIGINS
         sync: false
       - key: GROQ_MODEL
-        value: openai/gpt-oss-120b
+        value: openai/gpt-oss-20b
       - key: RATE_LIMIT_REQUESTS
         value: "10"
       - key: RATE_LIMIT_WINDOW_SECONDS
