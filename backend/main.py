@@ -480,13 +480,6 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Diagnostic Odyssey Enterprise API", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_credentials="*" not in ALLOWED_ORIGINS,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 _PROTECTED_PATHS = {"/analyze-patient", "/analyze-patient/stream", "/chat"}
 
@@ -530,6 +523,18 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
     for k, v in rate_headers.items():
         response.headers[k] = v
     return response
+
+
+# Registered after the security middleware so that it wraps it: otherwise the 401 and 429
+# responses go out without CORS headers and the browser reports them as a failed connection.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials="*" not in ALLOWED_ORIGINS,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Retry-After"],
+)
 
 
 @app.get("/health")

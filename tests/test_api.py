@@ -393,3 +393,11 @@ def test_prometheus_metrics_endpoint(client):
     assert "odyssey_cache_hits_total" in body
     assert "odyssey_rate_limited_total" in body
     assert "odyssey_last_ttft_ms" in body
+
+
+def test_rejected_requests_keep_cors_headers(client, monkeypatch):
+    monkeypatch.setattr(main, "API_AUTH_KEY", "test-secret")
+    origin = main.ALLOWED_ORIGINS[0]
+    response = client.post("/analyze-patient", json={"patient_text": "cough"}, headers={"Origin": origin})
+    assert response.status_code == 401
+    assert response.headers["access-control-allow-origin"] == origin
