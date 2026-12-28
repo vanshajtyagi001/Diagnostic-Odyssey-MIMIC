@@ -14,3 +14,10 @@ __pycache__/
 final_project_data/
 *.xlsx
 .env
+.pytest_cache/
+# Deploy secrets (never commit)
+*.secrets.env
+
+# Benchmark dumps contain patient records
+backend/tkde_*.json
+backend/tkde_benchmark_summary.md
