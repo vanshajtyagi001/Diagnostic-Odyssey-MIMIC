@@ -86,3 +86,16 @@ wcwidth==0.4.0
 weasel==0.4.3
 wrapt==2.1.1
 zipp==3.23.0
+
+# Runtime API & Evaluation Dependencies (added for reproducibility)
+biopython==1.85
+fastapi==0.128.8
+groq==1.0.0
+nltk==3.9.2
+python-dotenv==1.2.1
+rouge-score==0.1.2
+scipy==1.13.1
+textstat==0.7.13
+uvicorn==0.39.0
+# Optional distributed cache backend:
+# redis>=5.0.0
