@@ -9,6 +9,16 @@
 [![Embeddings](https://img.shields.io/badge/Vectors-all--MiniLM--L6--v2%20(384d)-4B8BBE)](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
 [![Groq](https://img.shields.io/badge/Inference-Groq%20LPU-F55036)](https://groq.com/)
 
+## 🌐 Live Demo
+
+**[diagnostic-odyssey-mu.vercel.app](https://diagnostic-odyssey-mu.vercel.app)**
+
+The demo runs on a smaller, mtsamples-focused subset of the graph (62,529 nodes, 340,000 relationships) on Neo4j Aura Free, with a FastAPI backend on Render, a Redis cache and the frontend on Vercel. It uses `openai/gpt-oss-120b` on Groq and falls back to `openai/gpt-oss-20b`.
+
+- The first request after an idle period can take about a minute.
+- It runs on free-tier quotas, so analyses may be rate limited.
+- Submitted text is stored, so do not enter real patient information.
+
 ---
 
 ## ✨ Key Highlights
