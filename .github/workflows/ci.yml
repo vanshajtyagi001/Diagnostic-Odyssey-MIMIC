@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-api.txt
+
+      - name: Install API runtime and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements-api.txt pytest httpx
+
+      - name: Download NLTK tokenizer resources
+        run: python -m nltk.downloader punkt punkt_tab
+
+      - name: Syntax check backend modules
+        run: python -m py_compile backend/cache.py backend/security.py backend/setup_neo4j_indexes.py backend/main.py
+
+      - name: Run automated API and cache tests
+        run: pytest -v
+
+      - name: Validate docker-compose configuration
+        run: docker compose config --quiet
