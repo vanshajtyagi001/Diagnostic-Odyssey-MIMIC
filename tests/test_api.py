@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+import httpx
 from fastapi.testclient import TestClient
 
 # Ensure test imports work without touching real external services
@@ -401,3 +402,29 @@ def test_rejected_requests_keep_cors_headers(client, monkeypatch):
     response = client.post("/analyze-patient", json={"patient_text": "cough"}, headers={"Origin": origin})
     assert response.status_code == 401
     assert response.headers["access-control-allow-origin"] == origin
+
+
+def _rate_limited():
+    response = httpx.Response(429, request=httpx.Request("POST", "https://api.groq.com"))
+    return main.RateLimitError("rate limited", response=response, body=None)
+
+
+def test_falls_back_to_second_model_when_primary_is_rate_limited(monkeypatch):
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs["model"])
+        if kwargs["model"] == main.GROQ_MODEL:
+            raise _rate_limited()
+        if kwargs.get("stream"):
+            return iter([MagicMock(choices=[MagicMock(delta=MagicMock(content="ok"))])])
+        return MagicMock(choices=[MagicMock(message=MagicMock(content="ok"))])
+
+    client = MagicMock()
+    client.chat.completions.create.side_effect = create
+    monkeypatch.setattr(main, "groq_client", client)
+    messages = [{"role": "user", "content": "hi"}]
+
+    assert main.call_groq_with_retry(messages) == "ok"
+    assert list(main.stream_groq_with_retry(messages)) == ["ok"]
+    assert calls == [main.GROQ_MODEL, main.GROQ_FALLBACK_MODEL] * 2
