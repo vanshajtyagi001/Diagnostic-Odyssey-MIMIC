@@ -17,11 +17,11 @@ services:
         sync: false
       - key: REDIS_URL
         sync: false
-      - key: API_AUTH_KEY
-        sync: false
       - key: ALLOWED_ORIGINS
         sync: false
       - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_FALLBACK_MODEL
         value: openai/gpt-oss-20b
       - key: RATE_LIMIT_REQUESTS
         value: "10"
